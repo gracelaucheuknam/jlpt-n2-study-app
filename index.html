@@ -268,7 +268,7 @@
 
 <footer>
   <hr>
-  由 Grace Lau 設計，並以 AI 工具協助製作。內容涵蓋 JLPT N2 及 N3 文法同常見詞彙，屬個人自學資料，同 JLPT 主辦機構無關，內容或有錯漏。JLPT 自 2010 年起不再公佈官方詞表，故詞彙為常見高頻範圍之精選，並非任何單一教科書的完整清單。學習進度只會儲存喺你自己嘅瀏覽器。
+  由 Grace Lau 設計，並以 AI 工具協助製作。內容涵蓋 JLPT N2 及 N3 文法同常見詞彙，屬個人自學資料，同 JLPT 主辦機構無關，內容或有錯漏。JLPT 自 2010 年起不再公佈官方詞表，故詞彙為常見高頻範圍之精選，並非任何單一教科書的完整清單。學習進度只會儲存喺你自己嘅瀏覽器。讀音由 Open JTalk 合成（HTS Voice "Mei"，© Nagoya Institute of Technology，<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>）。
 </footer>
 
 <script>
@@ -2154,6 +2154,7 @@ function startRun(cid,maker,num,setupFn){
 }
 function renderRun(cid){
   const st=RUN[cid],q=st.qs[st.idx],pct=Math.round(st.idx/st.qs.length*100);
+  for(let k=0;k<3;k++){const qq=st.qs[st.idx+k];if(qq)prefetchTTS(qq);}
   document.getElementById(cid).innerHTML=`<div class="q-progress"><span>第 ${st.idx+1} / ${st.qs.length} 題</span><span>得分 ${st.score}</span></div>
    <div class="q-bar"><i style="width:${pct}%"></i></div><div class="q-kind">${q.kind}</div>
    <div class="q-prompt jp">${q.prompt}</div><div class="q-sub">${q.sub}</div>
@@ -2174,7 +2175,7 @@ function chooseRun(cid,btn,opt,q){
     if(r.newlyMastered)st.newMastery=(st.newMastery||0)+1;
   }
   if(!ok&&!q._rq){q._rq=1;st.qs.splice(Math.min(st.idx+3,st.qs.length),0,Object.assign({},q));}
-  speakJA(q.speak||q.answer);
+  speakJA(q);
   const ex=document.getElementById(cid+"-exp");ex.innerHTML=q.explain;ex.classList.add("show");
   document.getElementById(cid+"-nx").style.display="inline-block";
 }
@@ -2364,10 +2365,8 @@ function renderHome(){
       <div class="area-go">▶ 開始練習</div></div>`;});
   html+=`</div><div class="home-actions">
     <button class="btn" id="tts-btn" onclick="toggleTTS()">${TTS_ON?"🔊 讀音：開":"🔇 讀音：關"}</button>
-    <button class="btn" onclick="testTTS()">▶ 測試讀音</button>
     <button class="btn" onclick="toggleIO()">匯出／匯入進度</button>
     <button class="btn" onclick="resetProg()">重置進度</button></div>
-  <div id="tts-note" style="font-size:.78rem;margin-top:10px;line-height:1.5"></div>
   <div id="io-box" style="display:none;margin-top:14px">
     <p style="font-size:.8rem;color:var(--ink-soft);margin:0 0 6px">按「產生匯出碼」複製備份；或貼上代碼後按「匯入」還原（會覆蓋現有進度）。</p>
     <textarea id="io-text" style="width:100%;height:86px;font-family:monospace;font-size:.7rem;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--paper);color:var(--ink)"></textarea>
@@ -2375,7 +2374,6 @@ function renderHome(){
     <div id="io-msg" style="font-size:.8rem;color:var(--shu);margin-top:6px"></div></div>
   <p style="font-size:.72rem;color:var(--ink-soft);margin-top:16px;line-height:1.6">進度自動存喺你嘅瀏覽器。連續答啱 3 次＝熟習；答錯會重新計並喺練習中再考。換裝置前記得用匯出碼備份。</p>`;
   document.getElementById("home-root").innerHTML=html;
-  renderTTSNote();
 }
 function toggleIO(){const b=document.getElementById("io-box");b.style.display=b.style.display==="none"?"block":"none";}
 function doExport(){try{document.getElementById("io-text").value=btoa(unescape(encodeURIComponent(JSON.stringify(PROG))));document.getElementById("io-msg").textContent="已產生，長按／全選複製。";}catch(e){document.getElementById("io-msg").textContent="產生失敗。";}}
@@ -2389,66 +2387,29 @@ const TKEY="n2_tts_v1";let TTS_ON=true;
 function loadTTS(){try{const r=localStorage.getItem(TKEY);if(r!==null)TTS_ON=r==="1";}catch(e){}}
 function saveTTS(){try{localStorage.setItem(TKEY,TTS_ON?"1":"0");}catch(e){}}
 function cleanJP(s){return (s||"").replace(/<[^>]+>/g,"").replace(/[〜～]/g,"").trim();}
-let _jaVoice=null,_utt=null,TTS_ERR="";
-function _jaVoices(){try{return window.speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().replace("_","-").startsWith("ja"));}catch(e){return [];}}
-function _selectVoice(){const vs=_jaVoices();_jaVoice=vs.find(v=>/kyoko|haruka|ayumi|nanami|sayaka|google/i.test(v.name))||vs[0]||null;}
-function _pickVoice(){_selectVoice();if(typeof renderTTSNote==="function")renderTTSNote();}
-if(typeof window!=="undefined"&&"speechSynthesis" in window){_pickVoice();try{window.speechSynthesis.addEventListener("voiceschanged",_pickVoice);}catch(e){}window.speechSynthesis.onvoiceschanged=_pickVoice;}
-function ttsStatus(){
-  const api=typeof window!=="undefined"&&"speechSynthesis" in window&&typeof SpeechSynthesisUtterance!=="undefined";
-  if(api&&!_jaVoice)_selectVoice();
-  if(api&&_jaVoice)return{ok:true,msg:"日文語音：「"+_jaVoice.name+"」"+(TTS_ERR?"（上次錯誤："+TTS_ERR+"）":"")+(TTS_STATE?"　狀態："+TTS_STATE:"")};
-  return{ok:false,msg:"呢部裝置冇偵測到本機日文語音，改用線上語音朗讀（要有網絡）。"+(TTS_ERR?"上次錯誤："+TTS_ERR+"。":"")+"想離線都有聲：Windows 設定→時間和語言→語言→新增日語（含文字轉語音）；Mac／iPhone 喺輔助使用→語音內容加日文語音；Android 喺文字轉語音設定安裝日文。"};
+/* 讀音：預先錄好嘅音檔（audio/），按題目載入，答題後即時播放 */
+const _aud=new Audio(),_clips=new Map();let _audIdx=null,_audSeq=0;
+function _loadIdx(){return _audIdx||(_audIdx=fetch("audio/index.json").then(r=>{if(!r.ok)throw 0;return r.json();}).catch(e=>{_audIdx=null;throw e;}));}
+function _audKey(q){return q.id&&q.id.slice(0,2)==="v:"?q.id:"t:"+cleanJP(q.speak||q.answer);}
+function _clip(k){
+  if(!_clips.has(k)){
+    const o={url:null};
+    o.p=_loadIdx().then(ix=>{const c=ix[k];if(!c)throw 0;
+      return fetch("audio/"+String(c[0]).padStart(2,"0")+".bin",{headers:{Range:"bytes="+c[1]+"-"+(c[1]+c[2]-1)}}).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer().then(b=>r.status===206?b:b.slice(c[1],c[1]+c[2]));});
+    }).then(b=>o.url=URL.createObjectURL(new Blob([b],{type:"audio/mpeg"})));
+    o.p.catch(()=>_clips.delete(k));
+    _clips.set(k,o);
+    if(_clips.size>80){const f=_clips.keys().next().value,x=_clips.get(f);_clips.delete(f);if(x.url)URL.revokeObjectURL(x.url);}
+  }
+  return _clips.get(k);
 }
-function renderTTSNote(){const el=document.getElementById("tts-note");if(!el)return;const s=ttsStatus();el.textContent=s.msg;el.style.color=s.ok?"var(--ink-soft)":"var(--shu)";}
-let _ttsSeq=0,TTS_STATE="",LOCAL_BAD=false;
-try{LOCAL_BAD=localStorage.getItem("n2_tts_localbad")==="1";}catch(e){}
-function setLocalBad(v){LOCAL_BAD=v;try{localStorage.setItem("n2_tts_localbad",v?"1":"0");}catch(e){}}
-function speakJA(text,force){
-  const t=cleanJP(text);
-  if(!TTS_ON&&!force)return;
-  if(!t)return;
-  const api=typeof window!=="undefined"&&"speechSynthesis" in window&&typeof SpeechSynthesisUtterance!=="undefined";
-  if(api&&!_jaVoice)_selectVoice();
-  if(!api||!_jaVoice||(LOCAL_BAD&&!force)){speakOnline(t);return;}
-  const ss=window.speechSynthesis,my=++_ttsSeq;
-  const say=(retry,mode)=>{
-    if(my!==_ttsSeq)return;
-    const u=new SpeechSynthesisUtterance(t);u.lang="ja-JP";u.rate=.95;u.volume=1;
-    if(mode===0&&_jaVoice)u.voice=_jaVoice;
-    let started=false;
-    const wd=setTimeout(()=>{
-      if(started||my!==_ttsSeq)return;
-      u._ignore=true;try{ss.cancel();}catch(e){}
-      if(mode===0){TTS_STATE="指定語音冇反應，改用預設日文語音重試";renderTTSNote();setTimeout(()=>say(0,1),150);}
-      else{setLocalBad(true);TTS_STATE="本機語音冇反應，已改用線上語音（之後會直接用線上語音）";renderTTSNote();speakOnline(t);}
-    },1500);
-    u.onstart=()=>{started=true;clearTimeout(wd);setLocalBad(false);TTS_STATE="播放中（mode "+mode+"）";renderTTSNote();};
-    u.onend=()=>{clearTimeout(wd);TTS_STATE="已播放完（如仍聽唔到，請檢查電腦音量／輸出裝置）";renderTTSNote();};
-    u.onerror=ev=>{clearTimeout(wd);if(u._ignore)return;const er=(ev&&ev.error)||"error";
-      if(er==="canceled"||er==="interrupted"){if(my===_ttsSeq&&retry<2)setTimeout(()=>say(retry+1,mode),250);return;}
-      TTS_ERR=er;renderTTSNote();};
-    _utt=u;
-    try{ss.resume();}catch(e){}
-    ss.speak(u);
-  };
-  try{
-    if(ss.speaking||ss.pending){
-      ss.cancel();
-      let n=0;const wait=()=>{if(my!==_ttsSeq)return;if((ss.speaking||ss.pending)&&n++<10)setTimeout(wait,50);else setTimeout(()=>say(0,0),120);};
-      setTimeout(wait,50);
-    }else say(0,0);
-  }catch(e){TTS_ERR=String(e);}
+function prefetchTTS(q){if(TTS_ON)_clip(_audKey(q));}
+function _play(u){_aud.src=u;return _aud.play();}
+function speakJA(q){
+  if(!TTS_ON)return;
+  const my=++_audSeq,o=_clip(_audKey(q));_aud.pause();
+  (o.url?_play(o.url):o.p.then(u=>{if(my===_audSeq)return _play(u);})).catch(e=>{if(!e||e.name!=="AbortError")console.warn("讀音播放失敗",e);});
 }
-let _aud=null;
-function speakOnline(t){
-  try{if(_aud)_aud.pause();
-    _aud=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ja&q="+encodeURIComponent(t.slice(0,180)));
-    const fail=()=>{TTS_ERR="線上語音失敗（需要網絡）";renderTTSNote();};
-    _aud.onerror=fail;const pr=_aud.play();if(pr&&pr.catch)pr.catch(fail);
-  }catch(e){TTS_ERR=String(e);renderTTSNote();}
-}
-function testTTS(){TTS_ERR="";TTS_STATE="已發出，等待瀏覽器回應…";renderTTSNote();speakJA("こんにちは。日本語の勉強を始めましょう。",true);setTimeout(renderTTSNote,300);}
 function toggleTTS(){TTS_ON=!TTS_ON;saveTTS();renderHome();}
 
 /* ===== 由範疇卡進入練習 ===== */
